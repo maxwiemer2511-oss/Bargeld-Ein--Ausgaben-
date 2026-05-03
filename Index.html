@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<title>Finanz Tracker</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body {
+    font-family: Arial;
+    margin: 0;
+    background: #f4f4f4;
+}
+
+header {
+    background: #333;
+    color: white;
+    padding: 15px;
+    display: flex;
+    align-items: center;
+}
+
+.menu-btn {
+    font-size: 24px;
+    cursor: pointer;
+    margin-right: 15px;
+}
+
+.sidebar {
+    position: fixed;
+    left: -250px;
+    top: 0;
+    width: 250px;
+    height: 100%;
+    background: #222;
+    color: white;
+    overflow-y: auto;
+    transition: 0.3s;
+    padding: 10px;
+}
+
+.sidebar.active {
+    left: 0;
+}
+
+.sidebar div {
+    padding: 10px;
+    cursor: pointer;
+}
+
+.sidebar div:hover {
+    background: #444;
+}
+
+.container {
+    padding: 20px;
+}
+
+input, button {
+    padding: 10px;
+    margin: 5px;
+}
+
+.section {
+    margin-top: 20px;
+}
+
+.list-item {
+    background: white;
+    margin: 5px 0;
+    padding: 10px;
+    border-radius: 5px;
+}
+
+.summary {
+    font-size: 18px;
+    margin-top: 10px;
+}
+
+/* 🔐 Lockscreen */
+#lockScreen {
+    position:fixed;
+    top:0;
+    left:0;
+    width:100%;
+    height:100%;
+    background:#222;
+    color:white;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    align-items:center;
+    z-index:9999;
+}
+</style>
+</head>
+
+<body>
+
+<!-- 🔐 Code Sperre -->
+<div id="lockScreen">
+    <h2>Zugangscode eingeben</h2>
+    <input type="password" id="codeInput" placeholder="Code">
+    <button onclick="checkCode()">OK</button>
+    <p id="error" style="color:red;"></p>
+</div>
+
+<header>
+    <div class="menu-btn" onclick="toggleMenu()">☰</div>
+    <h2 id="monthTitle"></h2>
+</header>
+
+<div class="sidebar" id="sidebar"></div>
+
+<div class="container">
+
+    <h3>Einnahmen</h3>
+    <input type="number" id="incomeAmount" placeholder="Betrag">
+    <input type="text" id="incomeDesc" placeholder="Beschreibung">
+    <button onclick="addIncome()">Hinzufügen</button>
+    <div id="incomeList"></div>
+
+    <h3>Ausgaben</h3>
+    <input type="number" id="expenseAmount" placeholder="Betrag">
+    <input type="text" id="expenseDesc" placeholder="Beschreibung">
+    <button onclick="addExpense()">Hinzufügen</button>
+    <div id="expenseList"></div>
+
+    <div class="summary" id="summary"></div>
+
+    <canvas id="chart"></canvas>
+
+</div>
+
+<script>
+// 🔐 Code Schutz
+const CORRECT_CODE = "1357";
+
+function checkCode() {
+    const input = document.getElementById("codeInput").value;
+
+    if (input === CORRECT_CODE) {
+        localStorage.setItem("accessGranted", "true");
+        document.getElementById("lockScreen").style.display = "none";
+    } else {
+        document.getElementById("error").innerText = "Falscher Code!";
+    }
+}
+
+window.onload = function() {
+    if (localStorage.getItem("accessGranted") === "true") {
+        document.getElementById("lockScreen").style.display = "none";
+    }
+};
+
+// 📊 Finanz Tracker
+let currentMonth = "2026-05";
+let data = JSON.parse(localStorage.getItem("financeData")) || {};
+
+const start = new Date(2026, 4);
+const end = new Date(2030, 0);
+
+function generateMonths() {
+    const sidebar = document.getElementById("sidebar");
+    let date = new Date(start);
+
+    while (date <= end) {
+        let key = date.toISOString().slice(0,7);
+        let div = document.createElement("div");
+        div.innerText = date.toLocaleString("de-DE", {month:"long", year:"numeric"});
+        div.onclick = () => selectMonth(key);
+        sidebar.appendChild(div);
+        date.setMonth(date.getMonth() + 1);
+    }
+}
+
+function toggleMenu() {
+    document.getElementById("sidebar").classList.toggle("active");
+}
+
+function selectMonth(month) {
+    currentMonth = month;
+    toggleMenu();
+    render();
+}
+
+function getMonthData() {
+    if (!data[currentMonth]) {
+        data[currentMonth] = {income: [], expense: []};
+    }
+    return data[currentMonth];
+}
+
+function addIncome() {
+    let amount = document.getElementById("incomeAmount").value;
+    let desc = document.getElementById("incomeDesc").value;
+
+    if (!amount) return;
+
+    getMonthData().income.push({amount, desc});
+    save();
+    render();
+}
+
+function addExpense() {
+    let amount = document.getElementById("expenseAmount").value;
+    let desc = document.getElementById("expenseDesc").value;
+
+    if (!amount) return;
+
+    getMonthData().expense.push({amount, desc});
+    save();
+    render();
+}
+
+function save() {
+    localStorage.setItem("financeData", JSON.stringify(data));
+}
+
+function render() {
+    let monthData = getMonthData();
+
+    document.getElementById("monthTitle").innerText = currentMonth;
+
+    let incomeList = document.getElementById("incomeList");
+    let expenseList = document.getElementById("expenseList");
+
+    incomeList.innerHTML = "";
+    expenseList.innerHTML = "";
+
+    let totalIncome = 0;
+    let totalExpense = 0;
+
+    monthData.income.forEach(i => {
+        totalIncome += Number(i.amount);
+        incomeList.innerHTML += `<div class="list-item">${i.amount}€ - ${i.desc}</div>`;
+    });
+
+    monthData.expense.forEach(e => {
+        totalExpense += Number(e.amount);
+        expenseList.innerHTML += `<div class="list-item">${e.amount}€ - ${e.desc}</div>`;
+    });
+
+    document.getElementById("summary").innerText =
+        `Einnahmen: ${totalIncome}€ | Ausgaben: ${totalExpense}€ | Rest: ${totalIncome - totalExpense}€`;
+
+    drawChart(monthData.expense);
+}
+
+let chart;
+
+function drawChart(expenses) {
+    let categories = {};
+    
+    expenses.forEach(e => {
+        categories[e.desc] = (categories[e.desc] || 0) + Number(e.amount);
+    });
+
+    let labels = Object.keys(categories);
+    let values = Object.values(categories);
+
+    if (chart) chart.destroy();
+
+    chart = new Chart(document.getElementById("chart"), {
+        type: 'pie',
+        data: {
+            labels: labels,
+            datasets: [{
+                data: values
+            }]
+        }
+    });
+}
+
+generateMonths();
+render();
+</script>
+
+</body>
+</html>
